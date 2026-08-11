@@ -1,5 +1,7 @@
 package com.jayesh.ecommerce_api.controller;
 
+import com.jayesh.ecommerce_api.dto.LoginRequest;
+import com.jayesh.ecommerce_api.dto.LoginResponse;
 import com.jayesh.ecommerce_api.dto.RegisterRequest;
 import com.jayesh.ecommerce_api.dto.UserResponse;
 import com.jayesh.ecommerce_api.service.AuthService;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
     private final AuthService authService;
 
     public AuthController(AuthService authService) {
@@ -21,7 +24,10 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserResponse> register(
+            @Valid @RequestBody RegisterRequest request
+    ) {
+
         UserResponse response = authService.register(request);
 
         return ResponseEntity
@@ -29,5 +35,13 @@ public class AuthController {
                 .body(response);
     }
 
-}
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request
+    ) {
 
+        LoginResponse response = authService.login(request);
+
+        return ResponseEntity.ok(response);
+    }
+}
