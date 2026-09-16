@@ -425,7 +425,7 @@ JWT_EXPIRATION
 Example shape:
 
 ```text
-DB_URL=jdbc:postgresql://localhost:5433/ecommerce_db
+DB_URL=jdbc:postgresql://localhost:5432/ecommerce_db
 DB_USERNAME=ecommerce_user
 DB_PASSWORD=<your-password>
 JWT_SECRET=<your-secret>
