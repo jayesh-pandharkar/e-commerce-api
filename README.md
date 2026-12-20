@@ -1,660 +1,376 @@
-# E-Commerce REST API
+# CommerceX — Full-Stack E-Commerce Platform
 
-A production-oriented E-Commerce REST API built with Java, Spring Boot, Spring Security, JWT, Spring Data JPA/Hibernate, and PostgreSQL.
+A full-stack e-commerce portfolio application built with **Java 25**, **Spring Boot 4.1.0**, **Spring Security + JWT**, **PostgreSQL (Neon)**, and a **React 19 + TypeScript + Vite** frontend.
 
-The project demonstrates a layered backend architecture with authentication, role-based authorization, product/category management, shopping cart, transactional checkout, inventory updates, DTO validation, and centralized exception handling.
+CommerceX implements end-to-end customer shopping workflows—authentication, category browsing, product details, persistent shopping carts, transactional order checkout with inventory deduction, and order history—alongside role-based admin catalog management and cloud deployment via **Render** and **Neon**.
 
-> Demo approach: the project is designed to be demonstrated locally through Postman. No paid hosting is required.
+---
+
+## Live Demo
+
+- **Frontend:** https://commercex-frontend.onrender.com
+- **Backend API:** https://commercex-backend-xd8b.onrender.com
+- **Health Check:** https://commercex-backend-xd8b.onrender.com/actuator/health
+
+> **Note on cold starts:** The backend runs on Render's free tier, which spins down after 15 minutes of inactivity. The first request after an idle period may take extra time while the service wakes up. Neon PostgreSQL compute also scales to zero after inactivity and wakes automatically on the first query.
+
+---
 
 ## Table of Contents
 
-- Project Overview
-- Features
-- Tech Stack
-- Architecture
-- Project Structure
-- Authentication and Authorization
-- Business Workflow
-- API Documentation
-- Postman Demo Workflow
-- Database Model
-- Configuration
-- Running Locally
-- Testing
-- Error Handling
-- Security Design
-- Git Development History
-- Interview Talking Points
-- Future Improvements
+- [Live Demo](#live-demo)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Features](#features)
+- [Project Structure](#project-structure)
+- [Local Setup](#local-setup)
+- [Environment Variables](#environment-variables)
+- [API Reference](#api-reference)
+- [Database Model](#database-model)
+- [Testing and Verification](#testing-and-verification)
+- [Deployment Overview](#deployment-overview)
+- [Known Limitations](#known-limitations)
+- [Future Improvements](#future-improvements)
+- [Interview Discussion Points](#interview-discussion-points)
 
-## Project Overview
-
-```text
-Client / Postman
-       |
-       v
-+-----------------------+
-| Spring Boot REST API  |
-+-----------------------+
-       |
-       +--> Spring Security + JWT
-       +--> Controllers
-       +--> DTOs + Validation
-       +--> Service Layer
-       +--> Spring Data JPA
-       |
-       v
-   PostgreSQL
-```
-
-Core business flow:
-
-```text
-Register/Login -> JWT -> Browse Products -> Cart -> Checkout
-                                      -> validate stock
-                                      -> calculate total
-                                      -> create order + items
-                                      -> decrease stock
-                                      -> clear cart
-```
-
-## Features
-
-### Authentication
-- User registration
-- BCrypt password hashing
-- Email/password login
-- JWT generation and validation
-- Stateless Spring Security authentication
-- Bearer-token authentication
-
-### Authorization
-- USER and ADMIN roles
-- Method-level security with `@PreAuthorize`
-- ADMIN-only product creation/update/deletion
-- ADMIN-only category creation
-- Authenticated product/category reads
-- User-owned carts
-- User-owned order access
-
-### Products and Categories
-- Create/update/delete products
-- Get all products
-- Get product by ID
-- Filter products by category
-- Create category
-- Get categories
-
-### Cart
-- Get current user's cart
-- Add item
-- Update quantity
-- Remove item
-- Calculate total
-- Associate cart with authenticated user
-
-### Orders
-- Place order from cart
-- Reject empty carts
-- Validate stock
-- Calculate totals
-- Create order items
-- Decrease inventory
-- Clear cart after successful checkout
-- Get user's orders
-- Get individual order
-- Prevent cross-user order access
-
-### API Quality
-- DTO-based API contracts
-- Jakarta Bean Validation
-- Layered architecture
-- Transactional service methods
-- Centralized exception handling
-- PostgreSQL persistence
-
-## Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| Java | Backend |
-| Spring Boot | Application framework |
-| Spring Web | REST APIs |
-| Spring Security | Authentication/authorization |
-| JJWT | JWT tokens |
-| Spring Data JPA | Persistence |
-| Hibernate | ORM |
-| PostgreSQL | Database |
-| Jakarta Validation | Request validation |
-| Lombok | Boilerplate reduction |
-| Maven | Build |
-| Git/GitHub | Version control |
-| Postman | API testing/demo |
+---
 
 ## Architecture
 
-```text
-HTTP Request
-     |
-     v
-Controller
-     |
-     v
-DTO / Validation
-     |
-     v
-Service
-     |
-     v
-Repository
-     |
-     v
-PostgreSQL
+The React SPA communicates directly with the Spring Boot REST API over HTTPS using `fetch`, authenticating protected requests with a Bearer JWT and validated via configured CORS origins. The Spring Boot service runs in a Docker container on Render and persists data in Neon PostgreSQL over TLS (`sslmode=require`).
+
+```mermaid
+flowchart LR
+    U["User Browser"] -->|"HTTPS"| FE["React + TypeScript SPA<br/>(Render Static Site)"]
+    FE -->|"HTTPS + CORS<br/>Authorization: Bearer JWT"| BE["Spring Boot 4.1 REST API<br/>(Render Docker Web Service)"]
+    BE -->|"Spring Security<br/>JwtAuthenticationFilter"| SEC["Stateless Auth &<br/>@PreAuthorize RBAC"]
+    SEC --> SVC["Service Layer<br/>(Transactional Checkout)"]
+    SVC -->|"Spring Data JPA / Hibernate<br/>JDBC + sslmode=require"| DB[("Neon PostgreSQL")]
 ```
 
-Security flow:
+**Request & Checkout Flow:**
+1. Register (`POST /api/auth/register`) or log in (`POST /api/auth/login`) to receive a signed JWT containing `sub` (email), `role` (`USER` or `ADMIN`), `iat`, and `exp` claims.
+2. `JwtAuthenticationFilter` (`OncePerRequestFilter`) validates the Bearer token on each protected request and populates Spring Security's `SecurityContext` (stateless session policy).
+3. Customers browse products/categories, manage their persistent cart, and place orders.
+4. Checkout runs transactionally: validates non-empty cart and available stock, computes totals server-side, creates the `Order` and `OrderItem` records, decrements product stock, and clears the cart.
 
-```text
-Authorization: Bearer <JWT>
-          |
-          v
-JwtAuthenticationFilter
-          |
-          +--> extract email
-          +--> load user
-          +--> validate JWT
-          +--> create Authentication
-          |
-          v
-SecurityContext
-          |
-          v
-Controller
-          |
-          v
-@PreAuthorize (where required)
-```
+---
+
+## Tech Stack
+
+| Layer | Technology | Version (from project files) |
+|---|---|---|
+| **Backend Language** | Java | 25 |
+| **Backend Framework** | Spring Boot | 4.1.0 |
+| **Security & Auth** | Spring Security + JJWT (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) | 0.12.6 (JJWT) |
+| **Persistence** | Spring Data JPA / Hibernate + PostgreSQL Driver | Managed by Spring Boot 4.1.0 |
+| **Validation & Tooling** | Jakarta Validation, Lombok, Spring Boot Actuator, Maven Wrapper | Managed by Spring Boot 4.1.0 |
+| **Frontend Library** | React / React DOM | `^19.3.1` |
+| **Routing** | React Router DOM | `^7.18.8` |
+| **Frontend Language** | TypeScript | `~5.8.3` |
+| **Build Tool** | Vite | `^6.3.5` (lockfile: 6.4.6) |
+| **Styling & HTTP** | Plain CSS design tokens + native `fetch` API | — |
+| **Database** | PostgreSQL (Neon managed in production) | PostgreSQL 17 local / Neon prod |
+| **Containerization** | Docker (multi-stage `eclipse-temurin:25-jdk` → `25-jre`) | — |
+| **Hosting** | Render Static Site (frontend) + Render Free Web Service (backend) | Free tier |
+
+---
+
+## Features
+
+### Customer Experience
+- User registration and login with client-side validation matching backend constraints and post-login redirect to the requested route.
+- Product catalog listing (`GET /api/products`) and category filtering (`GET /api/categories`, `GET /api/products/category/{categoryId}`) synced with URL query parameters (`?category=`).
+- Product detail pages (`/products/:id`) displaying description, INR-formatted pricing, category link, and stock availability badges.
+- Shopping cart management (`/cart`): add items with quantity controls, increment/decrement quantity, remove items, view backend-calculated subtotals/totals, and handle empty/error states.
+- Transactional order checkout (`POST /api/orders`), order confirmation view (`/orders/:id`), and order history (`/orders`) with status badges (`PLACED`, `CONFIRMED`, `CANCELLED`).
+
+### Authentication and Authorization
+- BCrypt password hashing on registration; new accounts default to `USER` (clients cannot self-register as `ADMIN`).
+- Stateless JWT authentication via `Authorization: Bearer <token>` and `SessionCreationPolicy.STATELESS`.
+- Method-level authorization via `@EnableMethodSecurity` and `@PreAuthorize("hasRole('ADMIN')")` on admin endpoints.
+- Owner-only order detail access (`GET /api/orders/{id}`).
+- Frontend route guards (`ProtectedRoute` and `AdminRoute`) that keep regular `USER` accounts signed in when denied access (`403`) to `/admin`.
+
+### Admin Functionality
+- Role-protected Admin Dashboard (`/admin`) backed by admin-only endpoints:
+  - Create categories (`POST /api/categories`).
+  - Create, edit, and delete products (`POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}`).
+
+### Backend Engineering
+- Layered architecture (`controller` → `dto` → `service` / `service.impl` → `repository` → `entity`).
+- Java DTOs with Jakarta Bean Validation decoupling API contracts from JPA entities.
+- Centralized `@RestControllerAdvice` exception handling (`GlobalExceptionHandler` + `ErrorResponse`).
+- Transactional checkout ensuring stock validation, order creation, inventory decrement, and cart clearing succeed or roll back together.
+- Spring Boot Actuator restricted to `/actuator/health` with `show-details=never`.
+
+### Deployment and Infrastructure
+- Multi-stage root `Dockerfile` running as non-root `appuser` with conservative JVM memory flags (`-XX:MaxRAMPercentage=55.0 -XX:MaxMetaspaceSize=112m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError`) sized for a 512 MB container.
+- `.dockerignore` excluding `.env*`, `.git`, `frontend/`, `target/`, and documentation from the backend image.
+- Configurable CORS via `CORS_ALLOWED_ORIGINS` and dynamic port binding via `server.port=${PORT:8080}`.
+- Frontend `VITE_API_BASE_URL` support with automatic fallback to relative `/api/...` paths in local development.
+
+---
 
 ## Project Structure
 
 ```text
-src/main/java/com/jayesh/ecommerce_api
-├── config
-│   └── SecurityConfig.java
-├── controller
-│   ├── AuthController.java
-│   ├── UserController.java
-│   ├── CategoryController.java
-│   ├── ProductController.java
-│   ├── CartController.java
-│   └── OrderController.java
-├── dto
-│   ├── LoginRequest.java
-│   ├── LoginResponse.java
-│   ├── RegisterRequest.java
-│   ├── UserResponse.java
-│   ├── CategoryRequest.java
-│   ├── CategoryResponse.java
-│   ├── ProductRequest.java
-│   ├── ProductResponse.java
-│   ├── AddToCartRequest.java
-│   ├── UpdateCartItemRequest.java
-│   ├── CartItemResponse.java
-│   ├── CartResponse.java
-│   ├── OrderItemResponse.java
-│   └── OrderResponse.java
-├── entity
-│   ├── User.java
-│   ├── Role.java
-│   ├── Category.java
-│   ├── Product.java
-│   ├── Cart.java
-│   ├── CartItem.java
-│   ├── Order.java
-│   ├── OrderItem.java
-│   └── OrderStatus.java
-├── repository
-├── security
-│   └── JwtAuthenticationFilter.java
-├── service
-├── service/impl
-└── exception
-    ├── GlobalExceptionHandler.java
-    └── ErrorResponse.java
+ecommerce-api/
+├── Dockerfile                          # Multi-stage Java 25 build & JRE runtime
+├── .dockerignore                       # Excludes secrets, frontend, and dev files
+├── docker-compose.yml                  # Optional local PostgreSQL container
+├── pom.xml                             # Spring Boot 4.1.0 Maven configuration
+├── mvnw / mvnw.cmd                     # Maven wrapper
+├── postman/
+│   ├── E-Commerce-API.postman_collection.json
+│   └── E-Commerce-Local.postman_environment.json
+├── src/
+│   ├── main/
+│   │   ├── java/com/jayesh/ecommerce_api/
+│   │   │   ├── config/SecurityConfig.java
+│   │   │   ├── controller/             # Auth, User, Category, Product, Cart, Order
+│   │   │   ├── dto/                    # Request/Response DTOs
+│   │   │   ├── entity/                 # User, Role, Category, Product, Cart, CartItem, Order, OrderItem, OrderStatus
+│   │   │   ├── exception/              # GlobalExceptionHandler, ErrorResponse
+│   │   │   ├── repository/             # Spring Data JPA repositories (7)
+│   │   │   ├── security/               # JwtAuthenticationFilter
+│   │   │   └── service/ (+ impl/)      # Business logic & transactional checkout
+│   │   └── resources/
+│   │       ├── application.properties
+│   │       └── static/                 # Legacy static prototype (preserved)
+│   └── test/resources/
+│       └── application.properties      # Isolated test DB configuration
+└── frontend/
+    ├── package.json
+    ├── vite.config.ts                  # Dev proxy (/api -> http://localhost:8080)
+    ├── tsconfig.json
+    └── src/
+        ├── api/                        # Shared fetch client & typed API modules
+        ├── components/                 # ProtectedRoute, AdminRoute, AppLayout, Navbar, Footer
+        ├── context/AuthContext.tsx     # Session restore, login, logout, 401 handling
+        ├── pages/                      # Landing, Login, Register, Products, ProductDetail, Cart, Orders, OrderDetail, Admin, NotFound
+        ├── styles/                     # variables.css, global.css
+        ├── types/api.ts                # TypeScript DTO mirrors
+        └── utils/                      # currency.ts (INR), jwt.ts
 ```
 
-## Authentication and Authorization
+---
 
-Public endpoints:
-
-```text
-POST /api/auth/register
-POST /api/auth/login
-```
-
-Registration intentionally creates `USER` accounts. Clients cannot self-register as ADMIN.
-
-Login returns:
-
-```json
-{
-  "token": "<JWT>",
-  "tokenType": "Bearer"
-}
-```
-
-The JWT contains the authenticated user's identity and role.
-
-Method-level authorization is enabled with:
-
-```java
-@EnableMethodSecurity
-```
-
-Administrative operations use:
-
-```java
-@PreAuthorize("hasRole('ADMIN')")
-```
-
-Therefore:
-
-```text
-USER  -> POST /api/products -> 403 Forbidden
-ADMIN -> POST /api/products -> 201 Created
-```
-
-## Business Workflow
-
-### Customer workflow
-
-```text
-Login
-  |
-  v
-JWT
-  |
-  v
-Browse Products
-  |
-  v
-Add to Cart
-  |
-  v
-Place Order
-  |
-  +--> Validate cart
-  +--> Validate stock
-  +--> Calculate total
-  +--> Create Order
-  +--> Create OrderItems
-  +--> Decrease stock
-  +--> Clear cart
-  |
-  v
-Order persisted
-```
-
-### Checkout
-
-Checkout is transactional. The service validates the cart and inventory, calculates totals, creates the order and order items, decreases stock, saves the order, and clears the cart.
-
-## API Documentation
-
-Local base URL:
-
-```text
-http://localhost:8080
-```
-
-The Postman collection is:
-
-```text
-postman/E-Commerce-API.postman_collection.json
-```
-
-### Authentication
-
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/auth/register` | Public |
-| POST | `/api/auth/login` | Public |
-| GET | `/api/users/me` | Authenticated |
-
-### Categories
-
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/categories` | ADMIN |
-| GET | `/api/categories` | Authenticated |
-| GET | `/api/categories/{id}` | Authenticated |
-
-### Products
-
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/products` | ADMIN |
-| GET | `/api/products` | Authenticated |
-| GET | `/api/products/{id}` | Authenticated |
-| PUT | `/api/products/{id}` | ADMIN |
-| DELETE | `/api/products/{id}` | ADMIN |
-| GET | `/api/products/category/{categoryId}` | Authenticated |
-
-### Cart
-
-| Method | Endpoint | Access |
-|---|---|---|
-| GET | `/api/cart` | Authenticated |
-| POST | `/api/cart/items` | Authenticated |
-| PUT | `/api/cart/items/{productId}` | Authenticated |
-| DELETE | `/api/cart/items/{productId}` | Authenticated |
-
-### Orders
-
-| Method | Endpoint | Access |
-|---|---|---|
-| POST | `/api/orders` | Authenticated |
-| GET | `/api/orders` | Authenticated |
-| GET | `/api/orders/{id}` | Authenticated / owner only |
-
-## Postman Demo Workflow
-
-Import `postman/E-Commerce-API.postman_collection.json`.
-
-Use:
-
-```text
-{{baseUrl}}
-{{token}}
-```
-
-The collection's Login request can save the returned JWT into the collection variable.
-
-### Recommended demo
-
-1. Login -> receive JWT.
-2. `GET /api/users/me` -> `200`.
-3. USER `POST /api/products` -> `403`.
-4. ADMIN `POST /api/products` -> `201`.
-5. `GET /api/products` -> show product data.
-6. `POST /api/cart/items` -> add a product.
-7. `GET /api/cart` -> show cart and total.
-8. `POST /api/orders` -> place order.
-9. `GET /api/products/1` -> show stock decreased.
-10. `GET /api/cart` -> show cart cleared.
-11. `GET /api/orders` -> show persisted order.
-12. Call an invalid resource such as `GET /api/products/99999` -> demonstrate centralized error handling.
-
-This workflow demonstrates both technical design and real business behavior.
-
-## Database Model
-
-```text
-User 1 ---- 1 Cart
-User 1 ---- N Order
-
-Category 1 ---- N Product
-
-Cart 1 ---- N CartItem N ---- 1 Product
-
-Order 1 ---- N OrderItem N ---- 1 Product
-```
-
-Important entities:
-
-```text
-User: id, name, email, password, role
-Product: id, name, description, price, stock, category
-CartItem: cart, product, quantity
-Order: user, totalAmount, status, createdAt
-OrderItem: order, product, productName, price, quantity, subtotal
-```
-
-## Configuration
-
-The application reads configuration from environment variables:
-
-```text
-DB_URL
-DB_USERNAME
-DB_PASSWORD
-JWT_SECRET
-JWT_EXPIRATION
-```
-
-Example shape:
-
-```text
-DB_URL=jdbc:postgresql://localhost:5432/ecommerce_db
-DB_USERNAME=ecommerce_user
-DB_PASSWORD=<your-password>
-JWT_SECRET=<your-secret>
-JWT_EXPIRATION=3600000
-```
-
-Never commit real credentials or JWT secrets.
-
-Keep `.env` ignored by Git.
-
-## Running Locally
+## Local Setup
 
 ### Prerequisites
+- Java 25
+- PostgreSQL (local instance or Neon branch)
+- Node.js 20+ and npm (frontend uses Vite 6 for Node 20 compatibility)
 
-- Java
-- PostgreSQL
-- Maven (or use Maven Wrapper)
-- Postman
-
-### Build
-
-```bash
-./mvnw clean package
-```
-
-### Run
+### 1. Backend
+Create a local `.env` file in the repository root (gitignored — see [Environment Variables](#environment-variables) below), then run:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-The API runs at:
+The API runs at `http://localhost:8080`. Health check: `http://localhost:8080/actuator/health`.
 
-```text
-http://localhost:8080
+To package the JAR without tests:
+
+```bash
+./mvnw package -DskipTests
 ```
 
-Configure the required environment variables before starting the application.
+### 2. Frontend
+In a separate terminal:
 
-## Testing
-
-A complete smoke test should verify:
-
-```text
-JWT login
-   |
-   +--> USER read access = 200
-   +--> USER admin write = 403
-   +--> ADMIN admin write = 2xx
-   |
-   +--> Cart operations
-   +--> Checkout
-   +--> Stock decreases
-   +--> Cart clears
-   +--> Order persists
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
-## Error Handling
+The Vite dev server runs at `http://localhost:5173` and proxies `/api` requests to `http://localhost:8080`.
 
-`@RestControllerAdvice` centralizes application errors.
+To run TypeScript checking and a production build:
 
-Authorization failures return `403 Forbidden`, for example:
-
-```json
-{
-  "status": 403,
-  "error": "Forbidden",
-  "message": "You do not have permission to access this resource",
-  "path": "/api/products"
-}
+```bash
+./frontend/node_modules/.bin/tsc -b frontend
+npm --prefix frontend run build
 ```
 
-This prevents access-denied exceptions from being incorrectly exposed as generic `500` responses.
+For frontend-specific details, see [frontend/README.md](frontend/README.md).
 
-## Security Design
+---
 
-### Passwords
+## Environment Variables
 
-Passwords are encoded using BCrypt.
+Do **not** commit `.env` files, secrets, or credentials.
 
-### JWT
+### Backend (Spring Boot / Render Web Service)
 
-Clients send:
+| Variable | Required | Description |
+|---|---|---|
+| `DB_URL` | Yes | PostgreSQL JDBC URL (for Neon, use `jdbc:postgresql://<host>/<db>?sslmode=require`) |
+| `DB_USERNAME` | Yes | Database username |
+| `DB_PASSWORD` | Yes | Database password |
+| `JWT_SECRET` | Yes | Secret key used to sign and verify JWTs (use a strong random value in production) |
+| `JWT_EXPIRATION` | Yes | JWT expiration duration in milliseconds |
+| `CORS_ALLOWED_ORIGINS` | Prod | Comma-separated allowed frontend origins (defaults to local Vite origins `http://localhost:5173,http://127.0.0.1:5173`) |
+| `PORT` | Auto (Render) | HTTP port for Tomcat (`server.port=${PORT:8080}`) |
+| `SPRING_JPA_SHOW_SQL` | Optional | Toggle SQL logging (`true` by default locally; recommended `false` in production) |
+| `SPRING_JPA_FORMAT_SQL` | Optional | Toggle SQL log formatting (`true` by default locally; recommended `false` in production) |
 
-```text
-Authorization: Bearer <token>
+### Frontend (Vite / Render Static Site)
+
+| Variable | Required | Description |
+|---|---|---|
+| `VITE_API_BASE_URL` | Prod | Deployed backend origin (e.g., `https://<backend>.onrender.com`). Leave unset in local dev to use the Vite `/api` proxy. |
+
+---
+
+## API Reference
+
+Local base URL: `http://localhost:8080`
+Production base URL: `https://commercex-backend-xd8b.onrender.com`
+Postman collection: `postman/E-Commerce-API.postman_collection.json`
+
+### Public & System
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Creates a `USER` account |
+| `POST` | `/api/auth/login` | Public | Returns `{ token, tokenType: "Bearer" }` |
+| `GET` | `/actuator/health` | Public | Returns health status (`show-details=never`) |
+
+### Users
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/users/me` | Authenticated | Returns plain text ("Authenticated user: <email>") |
+
+### Categories
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/categories` | Authenticated | List all categories |
+| `GET` | `/api/categories/{id}` | Authenticated | Get category by ID |
+| `POST` | `/api/categories` | `ADMIN` | Create a category |
+
+### Products
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/products` | Authenticated | List all products |
+| `GET` | `/api/products/{id}` | Authenticated | Get product by ID |
+| `GET` | `/api/products/category/{categoryId}` | Authenticated | Filter products by category |
+| `POST` | `/api/products` | `ADMIN` | Create a product |
+| `PUT` | `/api/products/{id}` | `ADMIN` | Update a product |
+| `DELETE` | `/api/products/{id}` | `ADMIN` | Delete a product (`204 No Content`) |
+
+### Cart
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/cart` | Authenticated | Get current user's cart |
+| `POST` | `/api/cart/items` | Authenticated | Add `{ productId, quantity }` |
+| `PUT` | `/api/cart/items/{productId}` | Authenticated | Update `{ quantity }` |
+| `DELETE` | `/api/cart/items/{productId}` | Authenticated | Remove item (`204 No Content`) |
+
+### Orders
+
+| Method | Endpoint | Access | Notes |
+|---|---|---|---|
+| `POST` | `/api/orders` | Authenticated | Place order from current user's cart (no body) |
+| `GET` | `/api/orders` | Authenticated | List current user's orders |
+| `GET` | `/api/orders/{id}` | Authenticated (owner only) | Get individual order details |
+
+---
+
+## Database Model
+
+Entities defined under `src/main/java/com/jayesh/ecommerce_api/entity`:
+
+```mermaid
+erDiagram
+    USER ||--o| CART : "has"
+    USER ||--o{ ORDER : "places"
+    CATEGORY ||--o{ PRODUCT : "contains"
+    CART ||--o{ CART_ITEM : "contains"
+    PRODUCT ||--o{ CART_ITEM : "referenced by"
+    ORDER ||--o{ ORDER_ITEM : "includes"
+    PRODUCT ||--o{ ORDER_ITEM : "referenced by"
 ```
 
-### Sessions
+- **User** (`id`, `name`, `email`, `password`, `role` — `USER` / `ADMIN`)
+- **Category** (`id`, `name`)
+- **Product** (`id`, `name`, `description`, `price`, `stock`, `category`)
+- **Cart** (`id`, `user`, `items`)
+- **CartItem** (`id`, `cart`, `product`, `quantity`)
+- **Order** (`id`, `user`, `totalAmount`, `status` — `PLACED` / `CONFIRMED` / `CANCELLED`, `createdAt`, `items`)
+- **OrderItem** (`id`, `order`, `product`, `productName`, `price`, `quantity`, `subtotal`)
 
-The API uses:
+---
 
-```text
-SessionCreationPolicy.STATELESS
-```
+## Testing and Verification
 
-### Roles
+### Build Checks and Test Configuration
+- **Backend build (tests skipped):** `./mvnw package -DskipTests -B` — passed.
+- **Frontend TypeScript check:** `./frontend/node_modules/.bin/tsc -b frontend` — passed (0 errors).
+- **Frontend production build:** `npm --prefix frontend run build` — passed.
+- **Test database configuration:** `src/test/resources/application.properties` targets an isolated local PostgreSQL database (`ecommerce_test_db`) with `ddl-auto=create-drop`. These tests are **not** executed by `./mvnw package -DskipTests -B`.
 
-The JWT filter creates authorities such as:
+### Local Manual End-to-End Smoke Test (Passed)
+Verified against local PostgreSQL, Spring Boot (`localhost:8080`), and Vite (`localhost:5173`):
+- Unauthenticated redirect from `/cart` to `/login` with notice banner.
+- Customer registration (`201`), login (`200`), and session restoration via `/api/users/me`.
+- Product listing, category filtering, and product detail views with INR formatting.
+- Add to cart, increment/decrement quantity with updated INR totals, item removal, and empty-cart persistence across reload.
+- Order placement (`201`), confirmation banner, post-order cart clearing, order history, and order detail verification.
+- Normal `USER` access to `/admin` properly denied (`403 — Forbidden`) while keeping the user signed in.
+- Zero browser console errors across the flow.
 
-```text
-ROLE_USER
-ROLE_ADMIN
-```
+### Not Yet Verified
+- **Admin production CRUD UI flow:** Create/edit/delete operations on `/admin` have **not** yet been tested live with an `ADMIN` account in production.
+- **Automated frontend tests:** No Jest/Vitest/Playwright test suite is configured.
+- **Live deployment smoke check:** `/actuator/health` returns `{"status":"UP"}` and the frontend loads publicly; full authenticated checkout on production has not been documented as completed here.
 
-which work with:
+---
 
-```java
-hasRole("ADMIN")
-```
+## Deployment Overview
 
-### Authorization boundary
+| Component | Platform | Configuration |
+|---|---|---|
+| **Frontend** | Render Static Site | Root directory: `frontend`, build command: `npm ci && npm run build`, publish directory: `dist`, SPA rewrite: `/*` → `/index.html` |
+| **Backend** | Render Free Web Service | Runtime: Docker (`Dockerfile`), health check path: `/actuator/health`, dynamic `$PORT`, env-based CORS & DB config |
+| **Database** | Neon PostgreSQL (Free) | Managed persistent PostgreSQL accessed via JDBC with `?sslmode=require` |
 
-```text
-Public
- ├── register
- └── login
+---
 
-Authenticated
- ├── product reads
- ├── category reads
- ├── cart
- └── orders
+## Known Limitations
 
-ADMIN
- ├── product create/update/delete
- └── category create
-```
+- **No payment gateway:** Checkout records orders directly in the database without processing real payments.
+- **No product image URL support:** The current backend product model does not store image URLs.
+- **No product search, sorting, or pagination:** Product browsing currently supports full listing and category filtering only.
+- **No category edit/delete endpoints:** Categories can be listed, retrieved, and created (by `ADMIN`), but not updated or deleted.
+- **Render free-tier cold starts:** Backend sleeps after 15 minutes of inactivity; the first request after an idle period may experience a delay while the service wakes up.
+- **Admin production CRUD not yet verified:** Role denial for `USER` is verified, but live `ADMIN` CRUD testing has not been run.
 
-## Important Implementation Details
-
-### DTOs
-
-Request and response DTOs keep the public API contract separate from JPA entities.
-
-### Service layer
-
-Business logic lives in services rather than controllers.
-
-### Transactional checkout
-
-The checkout service coordinates inventory validation, order creation, order items, stock deduction, and cart clearing inside a transaction.
-
-### Ownership
-
-Individual order access verifies that the authenticated user's ID matches the order's user ID.
-
-## Git Development History
-
-The project was developed incrementally through feature-focused commits:
-
-```text
-feat: add user entity and repository
-feat: implement user registration
-feat: implement JWT authentication
-feat: add category and product management
-feat: add shopping cart
-feat: add order management
-feat: add global exception handling
-feat: add role-based authorization
-```
-
-## Interview Talking Points
-
-### Explain the project
-
-> I built a layered e-commerce REST API using Spring Boot, PostgreSQL, Spring Data JPA and Spring Security. It supports JWT authentication, role-based authorization, product and category management, shopping carts and transactional order checkout. Checkout validates inventory, calculates the total, creates order items, decreases stock and clears the cart. DTOs and centralized exception handling keep the API contract clean and consistent.
-
-### JWT
-
-> After login, the server generates a signed JWT containing the user's identity and role. A custom `OncePerRequestFilter` validates it on subsequent requests and puts the authenticated principal into Spring Security's `SecurityContext`.
-
-### Authorization
-
-> Authentication identifies the user; authorization determines what the user can do. I use method-level security with `@PreAuthorize("hasRole('ADMIN')")` for administrative operations.
-
-### Checkout
-
-> Checkout is transactional. I validate that the cart is not empty and that every requested quantity is available, calculate totals, create the order and order items, decrease inventory, and clear the cart.
-
-### DTOs
-
-> DTOs prevent persistence entities from becoming the API contract and allow request validation and response shaping independently of the database model.
-
-### Order ownership
-
-> When an order is requested by ID, the service verifies that the authenticated user's ID matches the order's user ID before returning it.
+---
 
 ## Future Improvements
 
-- Refresh tokens
-- Pagination and sorting
-- Product search
-- Admin order management
-- Order cancellation/refunds
-- Payment integration
-- Flyway/Liquibase migrations
-- Unit/integration tests
-- Testcontainers
-- Docker
-- OpenAPI/Swagger
-- Structured logging
-- Actuator/health checks
-- CI/CD
-- Production deployment
+- Automated unit, integration, and frontend tests (JUnit/Mockito/Testcontainers + Vitest/Playwright)
+- Product search, pagination, sorting, and image storage/URLs
+- Admin order management (status transitions and cancellation/refund workflows)
+- Refresh token rotation and logout revocation
+- Database schema migrations with Flyway or Liquibase
+- OpenAPI / Swagger API documentation
+- CI/CD pipeline (GitHub Actions for build and test checks)
+- Payment gateway integration (e.g., Razorpay / Stripe test mode)
 
-## Project Status
+---
 
-- [x] User management
-- [x] Registration
-- [x] JWT authentication
-- [x] Role-based authorization
-- [x] Categories
-- [x] Products
-- [x] Shopping cart
-- [x] Orders
-- [x] Inventory updates
-- [x] DTO validation
-- [x] Global exception handling
-- [x] PostgreSQL persistence
-- [x] Postman workflow
-- [x] Feature-based Git history
+## Interview Discussion Points
 
-## Demo
-
-Run the application locally and import:
-
-```text
-postman/E-Commerce-API.postman_collection.json
-```
-
-Then follow the Postman Demo Workflow section.
+- **Stateless JWT & RBAC:** A custom `OncePerRequestFilter` validates signed JWTs per request and populates Spring Security's `SecurityContext` with role authorities, while `@PreAuthorize("hasRole('ADMIN')")` enforces authorization at the method level.
+- **Transactional checkout:** Order creation executes inside a service transaction that validates cart contents and inventory, computes totals server-side, creates order snapshots (`productName`, `price`, `subtotal`), decrements stock, and clears the cart atomically.
+- **DTO boundary & validation:** Request/response DTOs paired with Jakarta Validation prevent exposing JPA entities (such as password hashes) and keep API contracts independent of persistence models.
+- **Production-aware containerization:** The multi-stage `Dockerfile` builds with JDK 25 and runs on JRE 25 as a non-root user with tuned JVM flags (`MaxRAMPercentage`, `MaxMetaspaceSize`, `SerialGC`) for constrained 512 MB containers.
+- **Clean frontend/backend separation:** A shared typed `fetch` client handles bearer tokens, `204 No Content`, plain-text responses, `401` session expiration (without logging out on `403`), and environment-aware `VITE_API_BASE_URL` resolution.
