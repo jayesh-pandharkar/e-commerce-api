@@ -1,0 +1,24 @@
+# Secrets and local environment
+.env
+.env.*
+
+# Version control and IDE files
+.git
+.gitignore
+.gitattributes
+.idea
+.run
+.vscode
+*.iml
+.DS_Store
+
+# Build outputs
+target/
+build/
+
+# Separate frontend, docs, and local tooling (not needed in backend image)
+frontend/
+node_modules/
+postman/
+docker-compose.yml
+*.md

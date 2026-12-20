@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>E-Commerce REST API — Demo</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="app-header__title">
+      <h1>E-Commerce REST API</h1>
+      <p class="subtitle">Java + Spring Boot + PostgreSQL + JWT</p>
+    </div>
+    <div class="app-header__status">
+      <span class="pill pill--info">Backend: served from this Spring Boot app on <code>:8080</code></span>
+      <span id="auth-status" class="pill pill--muted">Not logged in</span>
+    </div>
+  </header>
+
+  <main class="layout">
+
+    <!-- ============ LEFT COLUMN ============ -->
+    <div class="col col--main">
+
+      <!-- 1. AUTHENTICATION -->
+      <section class="card" id="section-auth">
+        <h2>1. Authentication</h2>
+
+        <div class="grid-2">
+          <form id="form-register" class="subcard">
+            <h3>Register</h3>
+            <label>Name
+              <input type="text" name="name" required placeholder="Jay" />
+            </label>
+            <label>Email
+              <input type="email" name="email" required placeholder="demo@example.com" />
+            </label>
+            <label>Password
+              <input type="password" name="password" required placeholder="secret123" />
+            </label>
+            <button type="submit">Register</button>
+            <div class="result-slot" id="result-register"></div>
+          </form>
+
+          <form id="form-login" class="subcard">
+            <h3>Login</h3>
+            <label>Email
+              <input type="email" name="email" required placeholder="demo@example.com" />
+            </label>
+            <label>Password
+              <input type="password" name="password" required placeholder="secret123" />
+            </label>
+            <button type="submit">Login</button>
+            <button type="button" id="btn-logout" class="btn-secondary">Logout</button>
+            <div class="result-slot" id="result-login"></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 2. CURRENT USER -->
+      <section class="card" id="section-current-user">
+        <h2>2. Current User</h2>
+        <button id="btn-whoami">GET /api/users/me</button>
+        <div class="result-slot" id="result-whoami">
+          <em>Not checked yet.</em>
+        </div>
+        <details class="jwt-details">
+          <summary>Decoded JWT payload (client-side, informational only)</summary>
+          <pre id="jwt-payload">No token stored.</pre>
+        </details>
+      </section>
+
+      <!-- 3. PRODUCT CATALOG -->
+      <section class="card" id="section-products">
+        <h2>3. Product Catalog</h2>
+        <button id="btn-load-products">GET /api/products</button>
+        <div id="product-grid" class="product-grid"></div>
+      </section>
+
+      <!-- 4. SHOPPING CART -->
+      <section class="card" id="section-cart">
+        <h2>4. Shopping Cart</h2>
+        <button id="btn-load-cart">GET /api/cart</button>
+        <div id="cart-body">
+          <em>Not loaded yet.</em>
+        </div>
+      </section>
+
+      <!-- 5. CHECKOUT -->
+      <section class="card" id="section-checkout">
+        <h2>5. Checkout</h2>
+        <button id="btn-checkout">POST /api/orders (Place Order)</button>
+        <p class="hint">Checkout runs entirely in the backend: inventory validation, total calculation,
+          order + order-item creation, stock decrease, and cart clearing all happen server-side.</p>
+        <div class="result-slot" id="result-checkout"></div>
+      </section>
+
+      <!-- 6. ORDERS -->
+      <section class="card" id="section-orders">
+        <h2>6. Orders</h2>
+        <button id="btn-load-orders">GET /api/orders</button>
+        <div id="orders-body"></div>
+      </section>
+
+      <!-- 7. ADMIN PANEL -->
+      <section class="card" id="section-admin">
+        <h2>7. Admin Actions</h2>
+        <p class="hint">
+          These forms are visible to any logged-in user on purpose: the backend — not this page —
+          decides whether the action succeeds. Try them while logged in as a USER, then again as an ADMIN,
+          to see the real 403 vs 201/200 responses in the API Activity panel.
+        </p>
+
+        <div class="grid-2">
+          <div class="subcard">
+            <h3>Create Category</h3>
+            <form id="form-create-category">
+              <label>Name
+                <input type="text" name="name" required placeholder="Electronics" />
+              </label>
+              <button type="submit">POST /api/categories</button>
+            </form>
+            <button type="button" id="btn-load-categories" class="btn-secondary">GET /api/categories</button>
+            <div class="result-slot" id="result-category"></div>
+          </div>
+
+          <div class="subcard">
+            <h3>Create Product</h3>
+            <form id="form-create-product">
+              <label>Name
+                <input type="text" name="name" required placeholder="Mechanical Keyboard" />
+              </label>
+              <label>Description
+                <input type="text" name="description" placeholder="RGB mechanical keyboard" />
+              </label>
+              <label>Price
+                <input type="number" step="0.01" name="price" required placeholder="5999.99" />
+              </label>
+              <label>Stock
+                <input type="number" name="stock" required placeholder="15" />
+              </label>
+              <label>Category ID
+                <input type="number" name="categoryId" required placeholder="1" />
+              </label>
+              <span class="hint">Look up the category's numeric id via "GET /api/categories" above.</span>
+              <button type="submit">POST /api/products</button>
+            </form>
+            <div class="result-slot" id="result-product"></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ============ RIGHT COLUMN ============ -->
+    <div class="col col--sidebar">
+      <section class="card" id="section-activity">
+        <h2>API Activity</h2>
+        <p class="hint">Every request this page makes appears here, straight from the real HTTP response.</p>
+        <div id="activity-log" class="activity-log"></div>
+      </section>
+    </div>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
