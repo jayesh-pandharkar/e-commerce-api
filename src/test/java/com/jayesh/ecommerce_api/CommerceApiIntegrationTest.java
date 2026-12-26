@@ -133,7 +133,7 @@ class CommerceApiIntegrationTest {
                                 }
                                 """.formatted(product.getId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAmount").value(150.00));
+                .andExpect(jsonPath("$.total").value(150.00));
 
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + token))
